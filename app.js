@@ -68,27 +68,28 @@ function game(el, { n = 9, lens = LENS, puzzle, onEnd } = {}) {
   el.querySelector('#two').onclick = () => placer(el, n, lens, a => { el.innerHTML = ''; pop('<h2>Pass to Player 2</h2>Player 1, look away.', [['I am Player 2', () => placer(el, n, lens, b => battle(el, n, lens, [a, b], 'two', 0, again, onEnd, t), 'Player 2: hide your ships')]]) }, 'Player 1: hide your ships')
 }
 function battle(el, n, lens, F, mode, turn, again, onEnd, t) {
-  const shots = [{}, {}], log = [[], []]; let lens_on = false, over = false, lock = false, msg = '';
+  const shots = [{}, {}], log = [[], []]; let shown = false, over = false, lock = false, msg = '';
   const name = p => mode == 'two' ? 'Player ' + (p + 1) : p ? 'The computer' : 'You';
   function fire(p, i) {
     const foe = F[1 - p], hit = foe.some(s => s.includes(i)); shots[p][i] = hit ? 'o' : 'x'; const sunk = foe.find(s => s.includes(i) && s.every(j => shots[p][j])); log[p].push({ i, hit, note: '' });
     msg = `${name(p)} called ${nm(i, n)}: ${hit ? 'Hit! (circle)' : 'Miss (cross).'}${sunk ? ` A ${sunk.length}-square ship has sunk!` : ''}`;
     if (foe.flat().every(j => shots[p][j])) { over = true; msg += ` Every ship is found. ${mode == 'solo' ? `You did it in ${log[p].length} calls!` : name(p) + (name(p) == 'You' ? ' win!' : ' wins!')}`; onEnd && onEnd() }
   }
-  function computer() { lock = true; draw(); setTimeout(() => { if (t != token || !el.isConnected) return; const s = smart(shots[1], F[0], n), free = [...Array(n * n).keys()].filter(i => !shots[1][i]); fire(1, rnd(s.length ? s : free)); turn = 0; lock = false; draw() }, 900) }
+  function computer() { lock = true; draw(); setTimeout(() => { if (t != token || !el.isConnected) return; const s = smart(shots[1], F[0], n), free = [...Array(n * n).keys()].filter(i => !shots[1][i]); const c = rnd(s.length ? s : free); fire(1, c); turn = 0; draw(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'alert'); d.innerHTML = `<div><h2>The computer chose ${nm(c, n)}</h2><p>${msg}</p></div>`; el.append(d); setTimeout(() => { d.remove(); lock = false }, 1800) }, 700) }
   function tap(i) {
     if (over || lock) return; const p = turn; if (shots[p][i]) { msg = `You already called ${nm(i, n)}. Do not call the same coordinate twice.`; return draw() } fire(p, i); if (!over && mode == 'pc') { turn = 1; return computer() } draw();
     if (!over && mode == 'two') { lock = true; setTimeout(() => { if (t != token || !el.isConnected) return; el.style.visibility = 'hidden'; pop(`<p>${msg}</p><h2>Pass to ${name(1 - p)}</h2>`, [['I am ready', () => { turn = 1 - p; lock = false; msg = ''; el.style.visibility = ''; draw() }]]) }, 1200) }
   }
   function draw() {
-    const a = document.activeElement, fk = el.contains(a) ? a.dataset.k : null, at = a.selectionStart, p = mode == 'two' ? turn : 0, glow = lens_on ? smart(shots[p], F[1 - p], n) : [];
-    el.innerHTML = `<p id="say" role="status">${msg || name(p) + ': call a square.'}</p><div class="center"><button id="lz" aria-pressed="${lens_on}">Clue lens</button><button id="re">Restart game</button></div><div class="cols"><div><h2>Opponent’s Battleship</h2><div class="a"></div></div>${mode == 'solo' ? '' : '<div><h2>My Battleship</h2><div class="m"></div></div>'}</div><h2>${name(p) == 'You' ? 'My' : name(p) + '’s'} record</h2><table><tr><th>My call</th><th>Hit or miss?</th><th>What do I notice or wonder?</th></tr>${log[p].map((l, k) => `<tr><td>${nm(l.i, n)}</td><td>${l.hit ? 'Hit' : 'Miss'}</td><td><input data-k="${k}" aria-label="Note for ${nm(l.i, n)}" value="${esc(l.note)}"></td></tr>`).reverse().join('')}</table>`;
+    const a = document.activeElement, fk = el.contains(a) ? a.dataset.k : null, at = a.selectionStart, p = mode == 'two' ? turn : 0;
+    el.innerHTML = `<p id="say" role="status">${msg || name(p) + ': call a square.'}</p><div class="center"><button id="re">Restart game</button>${over ? `<button class="alt" id="rv">${shown ? 'Hide' : 'See'} opponent’s grid</button>` : ''}</div><div class="cols rv"></div><div class="cols"><div><h2>Opponent’s Battleship</h2><div class="a"></div></div>${mode == 'solo' ? '' : '<div><h2>My Battleship</h2><div class="m"></div></div>'}</div><h2>${name(p) == 'You' ? 'My' : name(p) + '’s'} record</h2><table><tr><th>My call</th><th>Hit or miss?</th><th>What do I notice or wonder?</th></tr>${log[p].map((l, k) => `<tr><td>${nm(l.i, n)}</td><td>${l.hit ? 'Hit' : 'Miss'}</td><td><input data-k="${k}" aria-label="Note for ${nm(l.i, n)}" value="${esc(l.note)}"></td></tr>`).reverse().join('')}</table>`;
     const mark = (s, i) => s[i] ? I[s[i]] : '';
-    board(el.querySelector('.a'), n, tap, i => ({ h: mark(shots[p], i), c: glow.includes(i) ? 'glow' : '', t: shots[p][i] == 'o' ? 'hit' : shots[p][i] ? 'miss' : '' }), 'Call');
+    board(el.querySelector('.a'), n, tap, i => ({ h: mark(shots[p], i), t: shots[p][i] == 'o' ? 'hit' : shots[p][i] ? 'miss' : '' }), 'Call');
     if (mode != 'solo') board(el.querySelector('.m'), n, () => { }, i => ({ c: F[p].some(s => s.includes(i)) ? 'ship' : '', h: mark(shots[1 - p], i) }), 'Mine');
     el.querySelectorAll('[data-k]').forEach(x => x.oninput = () => log[p][x.dataset.k].note = x.value);
     if (fk != null) { const x = el.querySelector(`[data-k="${fk}"]`); x?.focus({ preventScroll: true }); x?.setSelectionRange(at, at) }
-    el.querySelector('#lz').onclick = () => { lens_on = !lens_on; draw() }; el.querySelector('#re').onclick = () => { token++; again() }
+    if (over) { el.querySelector('#rv').onclick = () => { shown = !shown; draw() }; if (shown) (mode == 'two' ? [0, 1] : [1]).forEach(q => { const w = document.createElement('div'); w.innerHTML = `<h2>${mode == 'two' ? name(q) + '’s' : 'Opponent’s'} ships</h2><div></div>`; el.querySelector('.rv').append(w); board(w.lastChild, n, () => { }, i => ({ c: F[q].some(x => x.includes(i)) ? 'ship' : '', h: shots[1 - q][i] ? I[shots[1 - q][i]] : '' }), 'Revealed') }) }
+    el.querySelector('#re').onclick = () => { token++; again() }
   }
   if (mode == 'pc' && turn == 1) computer(); else draw()
 }
@@ -103,17 +104,39 @@ V.learn = el => {
     el.innerHTML = `<h1>Learn</h1><div class="center">${titles.map((t, i) => `<button data-k="${i}" aria-pressed="${i == k}">${i + 1}. ${t}</button>`).join('')}</div><div id="s" style="max-width:520px;margin:auto"></div><div class="center">${k ? '<button id="bk">Back</button>' : ''}<button class="alt" id="nx">${k < 4 ? 'Next' : 'Go to Missions'}</button></div>`; const jump = d => { k += d; draw(); scrollTo(0, 0) }; el.querySelector('#nx').onclick = () => k < 4 ? jump(1) : location.hash = 'missions'; if (k) el.querySelector('#bk').onclick = () => jump(-1); el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { k = +b.dataset.k; draw() });
     const s = el.querySelector('#s');
     if (k == 1) return placer(s, 9, LENS, () => s.querySelector('#say').textContent = 'Great! All five ships are straight, inside the grid and not overlapping.', 'Place ships of 5, 4, 3, 3 and 2 squares');
+    const next = () => el.querySelector('#nx').click(), sunk = t => pop(`<div class="cheer">${I.star}</div><h2>The ship has sunk!</h2><p>${t}</p>`, [['Go to next', next], ['Stay here', () => { }]]);
     if (k == 4) {
-      const steps = ['Choose a square you have not called yet.', 'Say the coordinate clearly.', 'Listen for Hit or Miss.', 'Mark the answer on your opponent grid.', 'Look at your clues before choosing your next coordinate.']; let at = 0; const mix = [2, 4, 0, 3, 1];
-      s.innerHTML = `<p>A clear set of steps for solving a problem is called an <b>algorithm</b>. Tap the steps of a turn in order.</p><ol id="done"></ol>${mix.map(i => `<button data-st="${i}">${steps[i]}</button>`).join('')}<p id="say" role="status"></p><button id="r">Start again</button>`;
-      s.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { if (+b.dataset.st != at) return s.querySelector('#say').textContent = 'Not yet. What must happen first?'; at++; s.querySelector('#done').innerHTML += `<li>${b.textContent}</li>`; b.hidden = true; s.querySelector('#say').textContent = at == 5 ? 'That is a computer-like turn!' : 'Yes! What comes next?' }); s.querySelector('#r').onclick = draw; return
+      const steps = ['Choose a square you have not called yet.', 'Say the coordinate clearly.', 'Listen for Hit or Miss.', 'Mark the answer on your opponent grid.', 'Look at your clues before choosing your next coordinate.'];
+      const learn = () => { s.innerHTML = `<p>A clear set of steps for solving a problem is called an <b>algorithm</b>. The order matters.</p><p>A miss tells you no ship is in that square. A hit tells you part of a ship is there. Computers also keep track of what they checked, then decide what to do next.</p><div class="panel"><b>A computer-like turn</b><ol>${steps.map(x => `<li>${x}</li>`).join('')}</ol></div><div class="center"><button id="go">Now put the steps in order</button></div>`; s.querySelector('#go').onclick = play };
+      const play = () => {
+        let slot = [null, null, null, null, null], sel = null, marks = [], msg = 'Drag each step into a box on the right. Or tap a step, then tap a box.';
+        const put = (i, n) => { const from = slot.indexOf(i); if (from >= 0) slot[from] = slot[n]; slot[n] = i; sel = null; marks = []; show() };
+        const card = i => `<button class="card" data-c="${i}" aria-pressed="${sel == i}">${steps[i]}</button>`;
+        const show = () => {
+          if (!s.isConnected) return; s.innerHTML = `<p id="say" role="status">${msg}</p><div class="order"><div>${[2, 4, 0, 3, 1].filter(i => !slot.includes(i)).map(card).join('')}</div><div>${slot.map((i, n) => `<div class="slot ${marks[n] || ''}" data-n="${n}" tabindex="0" aria-label="Box ${n + 1}"><b>${n + 1}</b>${i == null ? '' : card(i)}</div>`).join('')}</div></div><div class="center"><button class="alt" id="sub">Submit</button><button id="r">Start again</button><button id="see">Read the lesson again</button></div>`;
+          s.querySelectorAll('[data-c]').forEach(b => { const i = +b.dataset.c; b.onpointerdown = e => drag(e, `<div class="card float">${steps[i]}</div>`, 60, 20, () => { }, (x, y) => { const t = document.elementFromPoint(x, y)?.closest('[data-n]'); if (t) put(i, +t.dataset.n) }); b.onclick = e => { e.stopPropagation(); if (dragged) return; const n = b.closest('[data-n]'); if (sel != null && sel != i && n) return put(sel, +n.dataset.n); sel = i; show() } });
+          s.querySelectorAll('[data-n]').forEach(z => { z.onclick = () => { if (sel != null && !dragged) put(sel, +z.dataset.n) }; z.onkeydown = e => { if (e.target == z && e.key == 'Enter') z.click() } });
+          s.querySelector('#r').onclick = play; s.querySelector('#see').onclick = learn;
+          s.querySelector('#sub').onclick = () => { if (slot.includes(null)) { msg = 'Fill all five boxes first.'; return show() } marks = slot.map((i, n) => i == n ? 'ok' : 'no'); const right = marks.filter(m => m == 'ok').length; msg = right == 5 ? 'That is a computer-like turn!' : `${right} of 5 are in the right box. Move the red ones.`; show(); if (right == 5) pop('<h2>Yay, you solved it!</h2><p>You built the algorithm.</p>', [['Go to Missions', next]]) }
+        };
+        show()
+      };
+      return learn()
     }
-    const text = ['Every square has an address called a coordinate. Say the letter first, then the number. Tap any square.', 'Take turns. Call one square. Here there is a hidden ship. Circle = Hit, cross = Miss. A ship sinks when all its squares are hit. The first to find every ship wins.', null, 'A ship is a straight line. After a hit, try just above, below, left or right. Tap a square to see its neighbours. Never call a square twice.'][k];
-    let m = {}, msg = ''; const n = k == 0 || k == 3 ? 9 : 5, ship = [11, 12, 13];
+    const info = ['Every square has an address called a coordinate. Say the letter first, then the number. Tap any square.', '<b>Your job: find and sink the hidden ship.</b> It is 3 squares long and lies somewhere in rows A to E. Tap a square to call it. A circle means Hit. A cross means Miss. The ship sinks when all 3 squares are hit.', null, '<b>Your job: sink the 3-square ship.</b> You already have a hit at D5. A ship is a straight line, so try the green squares next to your hits. Never call a square twice.'][k];
+    const n = k == 0 ? 9 : k == 2 ? 5 : 9, ship = k == 2 ? [11, 12, 13] : [31, 32, 33]; let m, msg;
+    const reset = () => { m = k == 3 ? { 31: 'o' } : {}; msg = ''; show() };
     const show = () => {
-      s.innerHTML = `<p>${text}</p><p id="say" role="status">${msg}</p><div></div><button>Start again</button>`; s.lastChild.onclick = () => { m = {}; msg = ''; show() };
-      board(s.children[2], n, i => { if (k == 0) { m = { [i]: { h: I.star } }; msg = `${nm(i, n)}: row ${R[i / n | 0]}, column ${i % n + 1}` } else if (k == 2) { const h = ship.includes(i); m[i] = { h: I[h ? 'o' : 'x'], t: h ? 'hit' : 'miss' }; msg = `${nm(i, n)} is a ${h ? 'Hit' : 'Miss'}!${ship.every(j => m[j]) ? ' The ship has sunk!' : ''}` } else { m = { [i]: { h: I.o } }; const near = smart({ [i]: 'o' }, [], 9); near.forEach(j => m[j] = { c: 'glow' }); msg = `A hit at ${nm(i, 9)}. You could try ${near.map(j => nm(j, 9)).join(', ')}.` } show() }, i => m[i] || {})
-    }; show()
+      s.innerHTML = `<p>${info}</p><p id="say" role="status">${msg}</p><div></div><button>Start again</button>`; s.lastChild.onclick = reset; const near = k == 3 ? smart(m, [ship], 9) : [];
+      board(s.children[2], n, i => {
+        if (k == 0) { m = { [i]: 1 }; msg = `${nm(i, n)}: row ${R[i / n | 0]}, column ${i % n + 1}`; return show() }
+        if (ship.every(j => m[j] == 'o')) return;
+        if (m[i]) msg = `You already called ${nm(i, n)}.`; else if (k == 3 && !near.includes(i)) msg = `${nm(i, n)} is not the smartest call. Pick a green square.`; else { const h = ship.includes(i); m[i] = h ? 'o' : 'x'; msg = `${nm(i, n)} is a ${h ? 'Hit' : 'Miss'}!` }
+        const done = ship.every(j => m[j] == 'o'); if (done) msg += ' The ship has sunk!'; show(); if (done) sunk('You found all 3 squares.')
+      },
+        i => k == 0 ? (m[i] ? { h: I.star } : {}) : { h: m[i] ? I[m[i]] : '', c: near.includes(i) ? 'glow' : '', t: m[i] == 'o' ? 'hit' : m[i] ? 'miss' : '' })
+    };
+    reset()
   }
   draw()
 };
@@ -159,7 +182,7 @@ V.missions = el => {
 V.challenge = el => {
   el.innerHTML = `<h1>Challenge</h1><h2>A clue puzzle</h2><p>You called D3 and D4. Both were hits. You then called D2 and it was a miss.</p><div style="max-width:300px" id="g"></div><div id="q"></div><button id="r">Try again</button><h2>Mini Battleship puzzle</h2><p>Use a 5×5 grid. Hide one 3-square ship and one 2-square ship.</p><div id="mini"></div><div class="panel"><h2>Talk about it</h2>${['How did your opponent grid help you?', 'After a hit, why did nearby squares become interesting?', 'What information did a miss give you?', 'Which rule helped you make a smart guess?'].map((t, i) => `<label>${i + 1}. ${t}<textarea data-t="${i}">${esc(S['t' + i] || '')}</textarea></label>`).join('')}</div>`;
   const clue = () => {
-    board(el.querySelector('#g'), 5, () => { }, i => ({ 17: { h: I.x }, 18: { h: I.o }, 19: { h: I.o } })[i] || {}); quiz(el.querySelector('#q'), 'Which coordinate could be a sensible next guess?', 'D5', '', () => { const q = el.querySelector('#q'); if (!q) return; board(el.querySelector('#g'), 5, () => { }, i => ({ 16: { h: I.x }, 17: { h: I.o }, 18: { h: I.o }, 19: { c: 'glow' } })[i] || {}); q.innerHTML = '<p><b>D5 is sensible.</b> The ship lies across row D, and D2 is a miss, so look to the right.</p><label>Explain your choice<textarea></textarea></label>' }, ['C4', 'D5', 'D2']);
+    board(el.querySelector('#g'), 5, () => { }, i => ({ 16: { h: I.x }, 17: { h: I.o }, 18: { h: I.o } })[i] || {}); quiz(el.querySelector('#q'), 'Which coordinate could be a sensible next guess?', 'D5', '', () => { const q = el.querySelector('#q'); if (!q) return; board(el.querySelector('#g'), 5, () => { }, i => ({ 16: { h: I.x }, 17: { h: I.o }, 18: { h: I.o }, 19: { c: 'glow' } })[i] || {}); q.innerHTML = '<p><b>D5 is sensible.</b> The ship lies across row D, and D2 is a miss, so look to the right.</p><label>Explain your choice<textarea></textarea></label>' }, ['C4', 'D5', 'D2']);
     el.querySelector('#q').querySelectorAll('button').forEach(b => { const old = b.onclick; b.onclick = () => { old(); if (b.dataset.v != 'D5') el.querySelector('#q #say').textContent = b.dataset.v == 'D2' ? 'D2 was already called. It was a miss.' : 'D3 and D4 are in a line across row D. Follow the line.' } })
   };
   clue(); el.querySelector('#r').onclick = clue; game(el.querySelector('#mini'), { n: 5, lens: [3, 2] }); el.querySelectorAll('[data-t]').forEach(x => x.oninput = () => { S['t' + x.dataset.t] = x.value; save() })
@@ -172,7 +195,7 @@ V.try = (el, arg) => {
   const p = decode(arg); el.innerHTML = '<div class="night"><h1>Night sea</h1><div id="t"></div></div>'; const t = el.querySelector('#t');
   if (arg) { if (!p) { t.innerHTML = '<p>This puzzle link is broken. Ask for a new one.</p><a class="btn" href="#try">Make a puzzle</a>'; return } t.innerHTML = '<p>A friend hid some ships. Find them all!</p><div></div><a class="btn" href="#try">Make my own</a>'; return game(t.children[1], { n: p.n, lens: p.F.map(s => s.length), puzzle: p.F }) }
   const fleet = n => n > 8 ? LENS : n > 6 ? [4, 3, 2] : [3, 2]; let n = 7;
-  t.innerHTML = '<p>Make your own sea. Slide to pick n for an n×n grid.</p><label><b id="lab"></b><input type="range" id="n" min="4" max="12" value="7"></label><div id="pv" style="max-width:260px;margin:auto"></div><div class="center"><button id="mk">Make a puzzle</button><button id="pl">Free play</button></div><div id="w"></div>'; const w = t.querySelector('#w');
+  t.innerHTML = '<p>Make your own sea. Slide to pick n for an n×n grid.</p><label><b id="lab"></b><input type="range" id="n" min="4" max="12" value="7"></label><div id="pv" style="max-width:260px;margin:auto"></div><div class="cols"><div class="center"><button id="mk">Make a puzzle</button><p>Hide ships yourself, then send the link to a friend. Your friend has to find them.</p></div><div class="center"><button id="pl">Free play</button><p>Play a game right now, against the computer or a partner beside you.</p></div></div><div id="w"></div>'; const w = t.querySelector('#w');
   const show = () => { token++; w.innerHTML = ''; t.querySelector('#lab').textContent = `n = ${n}: a ${n}×${n} grid with ships of ${fleet(n).join(', ')} squares`; board(t.querySelector('#pv'), n, () => { }, () => ({}), 'Preview') }; show();
   t.querySelector('#n').oninput = e => { n = +e.target.value; show() };
   t.querySelector('#mk').onclick = () => { token++; const size = n; placer(w, size, fleet(size), F => { const url = location.href.split('#')[0] + '#try/' + size + '.' + F.map(s => s.join('-')).join('.'); w.innerHTML = `<h2>Share your puzzle</h2><input readonly aria-label="Puzzle link" value="${url}"><button id="c">Copy link</button><a class="btn" href="${url}">Play it</a><p id="say" role="status">The link holds your ship positions.</p>`; w.querySelector('#c').onclick = () => { w.querySelector('input').select(); (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => w.querySelector('#say').textContent = 'Copied!', () => w.querySelector('#say').textContent = 'Copy the selected link.') } }, 'Hide your ships') };
